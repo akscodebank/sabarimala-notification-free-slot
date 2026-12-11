@@ -9,12 +9,12 @@ DARSHAN_URL = "https://sabarimalaonline.org"
 
 USERNAME = os.environ["SITE_USERNAME"]
 PASSWORD = os.environ["SITE_PASSWORD"]
-NTFY_TOPIC = os.environ["NTFY_TOPIC"]
-
+NTFY_TOPIC = os.environ["NTFY_TOPIC"].strip()
 
 def send_alert(message: str):
+  url = f"https://ntfy.sh{NTFY_TOPIC}"
   response = requests.post(
-      f"https://ntfy.sh{NTFY_TOPIC}",
+      url,
       data=message.encode("utf-8"),
       headers={
           "Title": "TEST ALERT: Sabarimala Checker Works!",
@@ -25,9 +25,7 @@ def send_alert(message: str):
   )
   print("ntfy response status:", response.status_code)
 
-
 def has_red_date(page) -> bool:
-  # Check calendar cells for RED background (for testing only)
   css_red = page.evaluate("""() => {
         const cells = document.querySelectorAll('td, button, .mat-calendar-body-cell, .mat-calendar-body-cell-content');
         for (const el of cells) {
@@ -50,8 +48,8 @@ def has_red_date(page) -> bool:
       for (r, g, b) in img.getdata()
       if r > 150 and r > g * 1.5 and r > b * 1.5
   )
+  print("Red pixels counted:", red_pixels)
   return red_pixels > 80
-
 
 def run():
   with sync_playwright() as p:
@@ -59,11 +57,13 @@ def run():
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     page = context.new_page()
 
-    # 1. Open login page and sign in
-    page.goto(LOGIN_URL, wait_until="networkidle", timeout=60000)
-    page.wait_for_timeout(2000)
+    # 1. Open login page
+    print("Opening login page...")
+    page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3000)
 
     inputs = page.locator("input:visible")
+    print("Visible inputs found:", inputs.count())
     inputs.nth(0).fill(USERNAME)
     inputs.nth(1).fill(PASSWORD)
 
@@ -71,12 +71,14 @@ def run():
         "button:has-text('Login'), button:has-text('Sign In'),"
         " button[type='submit']"
     ).first.click()
-    page.wait_for_timeout(4000)
+    page.wait_for_timeout(5000)
+    print("URL after login:", page.url)
 
     # 2. Go to Virtual-Q Darshan page
     if "darshan" not in page.url.lower():
-      page.goto(DARSHAN_URL, wait_until="networkidle", timeout=60000)
-      page.wait_for_timeout(2000)
+      page.goto(DARSHAN_URL, wait_until="domcontentloaded", timeout=60000)
+      page.wait_for_timeout(3000)
+    print("URL on darshan page:", page.url)
 
     # 3. Click the calendar icon next to "Select Date"
     calendar_btn = page.locator(
@@ -88,7 +90,7 @@ def run():
     else:
       page.locator("input[readonly], input[placeholder*='Date' i]").first.click()
 
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(2000)
 
     # 4. TEST: Check for RED dates
     if has_red_date(page):
@@ -98,10 +100,9 @@ def run():
           " switch to GREEN."
       )
     else:
-      print("No red color found — check screenshot or login step.")
+      print("No red color found.")
 
     browser.close()
-
 
 if __name__ == "__main__":
   run()
